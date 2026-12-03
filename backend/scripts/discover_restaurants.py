@@ -8,9 +8,7 @@ import time
 from pathlib import Path
 from urllib.request import Request, urlopen
 
-API_KEY = os.environ.get(
-    "GOOGLE_PLACES_API_KEY", "AIzaSyAlNXWy4c6rHFcnPPxMsMwscOm2yRcf9Cw"
-)
+API_KEY = os.environ["GOOGLE_PLACES_API_KEY"]  # set it in your shell first
 MENUS_DIR = Path(__file__).parent.parent / "menus"
 OUTPUT_PATH = Path(__file__).parent.parent / "data" / "discovered_restaurants.json"
 

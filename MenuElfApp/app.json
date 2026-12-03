@@ -14,18 +14,10 @@
             "infoPlist": {
                 "NSLocationWhenInUseUsageDescription": "Allow MenuElf to use your location to find nearby restaurants on the map.",
                 "ITSAppUsesNonExemptEncryption": false
-            },
-            "config": {
-                "googleMapsApiKey": "AIzaSyAlNXWy4c6rHFcnPPxMsMwscOm2yRcf9Cw"
             }
         },
         "android": {
             "package": "com.alirezavafi.menuelf",
-            "config": {
-                "googleMaps": {
-                    "apiKey": "AIzaSyAlNXWy4c6rHFcnPPxMsMwscOm2yRcf9Cw"
-                }
-            },
             "adaptiveIcon": {
                 "backgroundColor": "#FBF7F4",
                 "foregroundImage": "./assets/images/android-icon-foreground.png"
@@ -39,12 +31,7 @@
         },
         "web": {
             "output": "static",
-            "favicon": "./assets/images/favicon.png",
-            "config": {
-                "googleMaps": {
-                    "apiKey": "AIzaSyAlNXWy4c6rHFcnPPxMsMwscOm2yRcf9Cw"
-                }
-            }
+            "favicon": "./assets/images/favicon.png"
         },
         "plugins": [
             "expo-router",
