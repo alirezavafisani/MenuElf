@@ -379,7 +379,7 @@ class SearchRequest(BaseModel):
     # Caller's coordinates, used to rank by how far away the dish is.
     lat: Optional[float] = None
     lng: Optional[float] = None
-    # "relevance" (semantic order), "price" (cheapest first), "distance" (nearest first).
+    # Accepted for old clients and ignored: results always come back cheapest first.
     sort: Optional[str] = None
 
 
@@ -435,15 +435,122 @@ def get_filter_options():
     }
 
 # The whole point of the product is comparing the same dish across restaurants,
-# so a result set has to be long enough to read as a comparison rather than a
-# single suggestion. Eight was too few to see a price spread.
-MAX_SEARCH_RESULTS = 25
+# so a search returns every dish that really matches, not a top 25. A burger
+# search used to stop at 25 of the 285 burgers in the data. The ceiling below is
+# only a safety net for very broad words like "chicken"; since results come back
+# cheapest first, hitting it drops the most expensive matches.
+MAX_SEARCH_RESULTS = 1000
+# With no query there is nothing to match, so the board shows a sample.
+NO_QUERY_SAMPLE = 60
+
+# Relevance cutoff. A dish is a match when its name holds every query word
+# (cheeseburger counts for burger, Phở for pho), when its menu section does, or
+# when its description does and the embedding agrees. A dish that shares no
+# words still counts when it sits very close to the query in embedding space.
+# Embedding scores alone make a poor cutoff here: real burgers score 0.35 to 0.53
+# for "burger" while naan scores 0.55 for "butter chicken", and since results
+# are ordered by price the cheap near misses would sit at the top.
+SEMANTIC_SHARE = 0.85   # pure embedding match: within 85 percent of the best score
+SEMANTIC_FLOOR = 0.45   # and never below this cosine similarity
+DESCRIPTION_SHARE = 0.75  # word match only in the description needs this much agreement
+# A vague query that matches nothing by the rules above ("something warm") still
+# gets the closest dozen above WEAK_FLOOR, rather than an empty board.
+FALLBACK_RESULTS = 12
+WEAK_FLOOR = 0.35
+
+_QUERY_STOPWORDS = {
+    "a", "an", "the", "and", "or", "with", "of", "in", "on", "for", "near", "me",
+    "under", "below", "some", "any", "good", "best", "cheap", "food", "dish", "dishes",
+    "i", "want", "like", "something", "place", "places", "calgary",
+}
+# Extras and add-ons ("ADD SAUCE", "EXTRA TOPPINGS", "Dips") match a lot of
+# words and cost a dollar, so they would crowd the top of a cheapest-first list.
+_ADDON_RE = re.compile(
+    r"^\s*(add|extra|sub|substitute|side of)\b|\b(toppings?|dips?|sauces?|dressings?|add[- ]ons?)\b",
+    re.IGNORECASE,
+)
+
+
+def _fold(text: Optional[str]) -> str:
+    """Lowercase and strip accents, so Phở and pho read the same."""
+    import unicodedata
+    text = unicodedata.normalize("NFKD", (text or "").lower().replace("đ", "d"))
+    return "".join(c for c in text if not unicodedata.combining(c))
+
+
+def _stem(word: str) -> str:
+    return word[:-1] if len(word) > 3 and word.endswith("s") and not word.endswith("ss") else word
+
+
+def _words(text: Optional[str]) -> list:
+    return [_stem(w) for w in re.findall(r"[a-z0-9]+", _fold(text))]
+
+
+def query_terms(query: Optional[str]) -> list:
+    """The words a dish has to contain, without filler and without numbers."""
+    return [_stem(w) for w in re.findall(r"[a-z]+", _fold(query))
+            if w not in _QUERY_STOPWORDS and len(w) > 1]
+
+
+def _holds_all(terms: list, words: list) -> bool:
+    # "burger" also hits "cheeseburger"; short words must match whole.
+    return all(any(w == t or (len(t) >= 4 and w.endswith(t)) for w in words) for t in terms)
+
+
+_SEARCH_DRINK_WORDS = [
+    "drinks?", "beverages?", "wines?", "beers?", "cocktails?", "liquor", "alcohol", "spirits", "juices?",
+    "soda", "coffee", "teas?", "scotch", "whiske?y", "bourbon", "vodka", "gin", "rum", "tequila", "cider",
+    "seltzer", "espresso", "latte", "smoothies?", "lager", "ipa", "pilsner", "stout", "prosecco",
+    "champagne", "cappuccino", "americano", "macchiato", "cabernet", "merlot", "pinot", "chardonnay",
+    "sauvignon", "riesling", "malbec",
+]
+_DRINK_WORDS = re.compile(r"\b(" + "|".join(_SEARCH_DRINK_WORDS) + r")\b")
+
+
+def _looks_like_drink(dish: dict) -> bool:
+    """Word-boundary drink check, so a Steak section is not read as tea."""
+    return bool(_DRINK_WORDS.search(_fold(dish.get("name"))) or _DRINK_WORDS.search(_fold(dish.get("category"))))
+
+
+def relevant_indices(query: str, dishes: list, sims) -> list:
+    """Indices of the dishes that really match the query, in no particular order.
+
+    sims holds one cosine similarity per dish (zeros when the embedding call
+    failed, which leaves the word match working on its own).
+    """
+    terms = query_terms(query)
+    top = float(max(sims)) if len(sims) else 0.0
+    semantic_cut = max(SEMANTIC_FLOOR, SEMANTIC_SHARE * top)
+    wants_drink = _looks_like_drink({"name": query})
+    wants_addon = bool(_ADDON_RE.search(query or ""))
+    keep, spare = [], []
+    for i, d in enumerate(dishes):
+        name = d.get("name") or ""
+        if not wants_addon and _ADDON_RE.search(name):
+            continue
+        if not wants_drink and _looks_like_drink(d):
+            continue
+        s = float(sims[i])
+        if terms and _holds_all(terms, _words(name)):
+            keep.append(i)
+        elif terms and _holds_all(terms, _words(d.get("category"))):
+            keep.append(i)
+        elif terms and s >= DESCRIPTION_SHARE * top and _holds_all(
+                terms, _words(name + " " + (d.get("category") or "") + " " + (d.get("description") or ""))):
+            keep.append(i)
+        elif top > 0 and s >= semantic_cut:
+            keep.append(i)
+        elif s >= WEAK_FLOOR:
+            spare.append(i)
+    if not keep and spare:
+        spare.sort(key=lambda i: -float(sims[i]))
+        keep = spare[:FALLBACK_RESULTS]
+    return keep
+
 
 @app.post("/search-dishes")
 def search_dishes(req: SearchRequest, request: Request):
     check_search_rate_limit(request)
-    if req.limit is None or req.limit > MAX_SEARCH_RESULTS:
-        req.limit = MAX_SEARCH_RESULTS
 
     candidates = []
     candidate_indices = []
@@ -492,38 +599,27 @@ def search_dishes(req: SearchRequest, request: Request):
     if not candidates:
         return {"dishes": []}
         
-    final_dishes = []
-    
-    # 2. Semantic Search using RAG (if query exists)
-    if req.query and req.query.strip() and MENU_EMBEDDINGS is not None:
-        try:
-            res = client.embeddings.create(
-                input=req.query,
-                model="text-embedding-3-large",
-                dimensions=3072
-            )
-            q_vec = np.array(res.data[0].embedding)
-            
-            # Use matching embeddings layer
-            cand_vecs = MENU_EMBEDDINGS[candidate_indices]
-            similarities = np.dot(cand_vecs, q_vec)
-            
-            # Rank Top K
-            limit = min(req.limit or 20, len(candidates))
-            top_k_idx = similarities.argsort()[-limit:][::-1]
-            
-            for idx in top_k_idx:
-                final_dishes.append(candidates[idx])
-                
-        except Exception as e:
-            print(f"Embedding error: {e}", flush=True)
-            final_dishes = candidates[:req.limit or 20]
+    # 2. Relevance: every dish that really matches the query (see relevant_indices).
+    if req.query and req.query.strip():
+        similarities = np.zeros(len(candidates), dtype=np.float32)
+        if MENU_EMBEDDINGS is not None:
+            try:
+                res = client.embeddings.create(
+                    input=req.query,
+                    model="text-embedding-3-large",
+                    dimensions=3072
+                )
+                q_vec = np.array(res.data[0].embedding, dtype=np.float32)
+                similarities = np.dot(MENU_EMBEDDINGS[candidate_indices], q_vec)
+            except Exception as e:
+                # The word match still works without the embedding.
+                print(f"Embedding error: {e}", flush=True)
+        final_dishes = [candidates[i] for i in relevant_indices(req.query, candidates, similarities)]
     else:
-        # Default ranking (top limit)
-        np.random.seed(42) # Deterministic for no-query
-        np.random.shuffle(candidates)
-        final_dishes = candidates[:req.limit or 20]
-        
+        # No query: a fixed sample, so the board is not empty.
+        rng = random.Random(42)
+        final_dishes = rng.sample(candidates, min(NO_QUERY_SAMPLE, len(candidates)))
+
     response_dishes = []
     for d in final_dishes:
         d_copy = dict(d)
@@ -569,23 +665,12 @@ def search_dishes(req: SearchRequest, request: Request):
             return float('inf')
         return p
 
-    def distance_key(d):
-        val = d.get('distance_km')
-        return float('inf') if val is None else val
-
-    sort = (req.sort or "").lower()
-    if sort == "distance" and req.lat is not None and req.lng is not None:
-        response_dishes.sort(key=distance_key)
-    elif sort == "price":
-        response_dishes.sort(key=price_key)
-    elif sort == "relevance" and req.query:
-        # Semantic order is whatever the embedding scoring produced, so leave it.
-        pass
-    else:
-        # No query means no meaningful relevance order, so cheapest first is the
-        # only ranking that helps. With a query, the caller asked for nothing in
-        # particular, so keep the price ranking the app has always had.
-        response_dishes.sort(key=price_key)
+    # Always cheapest first, whatever the caller asks for (his rule, 3 Dec 2026).
+    # Distance still rides on each row when coordinates are sent, but it never
+    # changes the order. Dishes without a price go last.
+    response_dishes.sort(key=lambda d: (price_key(d), d.get("name") or ""))
+    total = len(response_dishes)
+    response_dishes = response_dishes[:MAX_SEARCH_RESULTS]
 
     try:
         ip = get_real_ip(request)
@@ -593,7 +678,7 @@ def search_dishes(req: SearchRequest, request: Request):
     except Exception:
         pass
 
-    return {"dishes": response_dishes, "count": len(response_dishes), "sort": sort or "price"}
+    return {"dishes": response_dishes, "count": len(response_dishes), "total": total, "sort": "price"}
 
 
 @app.get("/dish/{dish_id}")

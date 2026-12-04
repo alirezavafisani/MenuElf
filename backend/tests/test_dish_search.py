@@ -182,3 +182,67 @@ def test_menu_endpoint_returns_one_restaurants_dishes(monkeypatch):
     assert body["restaurant"] == "A Kitchen"
     assert [d["name"] for d in body["dishes"]] == ["Pho"]
     assert missing.status_code == 404
+
+
+# ─── Every real match, cheapest first ───
+
+from main import relevant_indices, query_terms
+
+
+def _names(query, dishes, sims=None):
+    sims = sims if sims is not None else [0.0] * len(dishes)
+    return sorted(dishes[i]["name"] for i in relevant_indices(query, dishes, sims))
+
+
+def test_every_burger_comes_back_not_a_top_25():
+    dishes = [{"name": f"Burger {n}", "category": "Mains"} for n in range(300)]
+    assert len(_names("burger", dishes)) == 300
+
+
+def test_cheeseburger_counts_as_a_burger_and_pho_matches_its_accent():
+    dishes = [
+        {"name": "Double Cheeseburger", "category": "Food"},
+        {"name": "Phở Tái", "category": "Soup"},
+        {"name": "Caesar Salad", "category": "Salads"},
+    ]
+    assert _names("burger", dishes) == ["Double Cheeseburger"]
+    assert _names("pho", dishes) == ["Phở Tái"]
+
+
+def test_add_ons_and_drinks_stay_out_of_a_food_search():
+    dishes = [
+        {"name": "Butter Chicken", "category": "Curries"},
+        {"name": "ADD SAUCE", "category": "Butter Chicken"},
+        {"name": "Butter Chicken Sauce (450 ml)", "category": "Retail"},
+        {"name": "Mango Lassi", "category": "Drinks"},
+    ]
+    assert _names("butter chicken", dishes) == ["Butter Chicken"]
+
+
+def test_a_steak_section_is_not_read_as_tea():
+    dishes = [{"name": "Ribeye", "category": "Steaks"}]
+    assert _names("ribeye", dishes) == ["Ribeye"]
+
+
+def test_a_close_embedding_counts_without_shared_words_but_a_far_one_does_not():
+    dishes = [{"name": "Tonkotsu", "category": "Food"}, {"name": "Garlic Naan", "category": "Food"}]
+    assert _names("ramen", dishes, sims=[0.70, 0.30]) == ["Tonkotsu"]
+
+
+def test_filler_words_and_prices_are_not_required_in_the_dish():
+    assert query_terms("spicy noodles under $18") == ["spicy", "noodle"]
+
+
+def test_search_is_always_cheapest_first(monkeypatch):
+    from fastapi.testclient import TestClient
+    monkeypatch.setattr(main, "MENU_INDEX", [
+        {"id": "a", "name": "Big Burger", "price": 19.0, "category": "Food", "restaurant_slug": None},
+        {"id": "b", "name": "Small Burger", "price": 7.5, "category": "Food", "restaurant_slug": None},
+        {"id": "c", "name": "Mystery Burger", "price": None, "category": "Food", "restaurant_slug": None},
+        {"id": "d", "name": "Mid Burger", "price": "$12", "category": "Food", "restaurant_slug": None},
+    ])
+    monkeypatch.setattr(main, "MENU_EMBEDDINGS", None)
+    for sort in (None, "relevance", "distance", "price"):
+        body = TestClient(main.app).post("/search-dishes", json={"query": "burger", "sort": sort}).json()
+        assert [d["id"] for d in body["dishes"]] == ["b", "d", "a", "c"]
+        assert body["sort"] == "price"

@@ -68,15 +68,17 @@ def test_price_filter_is_respected():
         assert price <= 15, f"{d['name']} at {price} came back under a $15 cap"
 
 
-def test_distance_sort_puts_the_nearest_first():
-    """Sorting by distance is what turns a list into a decision."""
+def test_results_are_cheapest_first_even_near_me():
+    """Price order always; a location adds distances but never reorders."""
     downtown = {"lat": 51.0447, "lng": -114.0719}
     resp = api("POST", "/search-dishes", json={"query": "pizza", "sort": "distance", **downtown})
     assert resp.status_code == 200
     body = resp.json()
-    assert body["sort"] == "distance"
-    known = [d["distance_km"] for d in body["dishes"] if d.get("distance_km") is not None]
-    assert known == sorted(known), "distance sort did not come back in order"
+    assert body["sort"] == "price"
+    assert any(d.get("distance_km") is not None for d in body["dishes"])
+    prices = [float(d["price"]) for d in body["dishes"] if isinstance(d.get("price"), (int, float))]
+    assert prices == sorted(prices), "results did not come back cheapest first"
+    assert len(body["dishes"]) > 25, "the old 25 dish cap is back"
 
 
 def test_a_dish_can_be_fetched_on_its_own():
