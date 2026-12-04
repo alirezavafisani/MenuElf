@@ -10,6 +10,15 @@
   const panel = $("panel"), scrim = $("scrim"), thread = $("thread");
   const cap = $("cap"), capOut = $("cap-out");
   const CAP_ANY = Number(cap.max);
+
+  // The kitchen count comes from the live data, so it stays right when menus are added.
+  const kitchenCaption = document.querySelector("[data-kitchens]");
+  if (kitchenCaption) {
+    fetch("/health").then((r) => (r.ok ? r.json() : null)).then((h) => {
+      const n = h && Number(h.kitchens_with_dishes);
+      if (n > 0) kitchenCaption.textContent = "Calgary, " + n.toLocaleString("en-CA") + " kitchens";
+    }).catch(() => {});
+  }
   const filters = { priceMax: null, diet: new Set() };
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const touch = matchMedia("(hover: none)").matches;

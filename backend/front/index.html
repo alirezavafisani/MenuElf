@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MenuElf, every dish in Calgary on one board</title>
-<meta name="description" content="Search the dish, not the restaurant. About 21,600 dishes from 472 Calgary kitchens, cheapest first, with what each kitchen charges for it.">
+<meta name="description" content="Search the dish, not the restaurant. Real Calgary menus, with what each kitchen charges for it.">
 <meta name="theme-color" content="#000000">
 <meta property="og:title" content="MenuElf">
-<meta property="og:description" content="A board for Calgary dishes. Search the dish, not the restaurant, cheapest first.">
+<meta property="og:description" content="A board for Calgary dishes. Search the dish, not the restaurant.">
 <meta property="og:url" content="https://menuelfapp.com/">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://menuelfapp.com/front/og.jpg">
@@ -16,7 +16,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preload" href="/front/fonts/imfell-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/front/fonts/limelight-400.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/front/silent.css?v=2026-12-04">
+<link rel="stylesheet" href="/front/silent.css?v=2026-12-04b">
 </head>
 <body>
 <!-- The page is two intertitle cards from the MenuElf silent film: a title card that holds the
@@ -51,7 +51,7 @@
         <button class="tab pick" type="button" data-role="pick" id="pick">just pick one</button>
       </div>
 
-      <p class="caption">Calgary, 472 kitchens</p>
+      <p class="caption" data-kitchens>Calgary</p>
     </section>
 
     <section class="card card-reel" aria-label="Dishes">
@@ -59,7 +59,6 @@
 
       <div class="rail" id="rail" hidden>
         <p class="count" id="tally"></p>
-        <p class="order-note">cheapest first</p>
       </div>
 
       <p class="word" id="word" role="status"></p>
@@ -103,6 +102,6 @@
   </form>
 </aside>
 
-<script src="/front/silent.js?v=2026-12-04" defer></script>
+<script src="/front/silent.js?v=2026-12-04b" defer></script>
 </body>
 </html>

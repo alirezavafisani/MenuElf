@@ -328,7 +328,9 @@ def _get_local_photo_url(slug: str) -> str | None:
 # ─── Endpoints ───
 @app.get("/health")
 def health_check():
-    return {"status": "ok", "restaurants_loaded": len(RESTAURANT_LIST), "menu_items_indexed": len(MENU_INDEX)}
+    kitchens = len({(it.get("restaurant_name") or "").strip().lower() for it in MENU_INDEX if it.get("restaurant_name")})
+    return {"status": "ok", "restaurants_loaded": len(RESTAURANT_LIST), "menu_items_indexed": len(MENU_INDEX),
+            "kitchens_with_dishes": kitchens}
 
 @app.get("/restaurants")
 def get_restaurants(q: str = ""):
