@@ -318,10 +318,12 @@ main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 #map .pin-group[data-lit]::before { background: var(--ground-lo); border-color: var(--ink); }
 #map .pin-spot:focus-visible .pin-group { outline: 0; }
 #map .pin-spot:focus-visible .pin-group::before { outline: 2px solid var(--ink); outline-offset: 3px; }
+/* the visitor's own spot: the one colour on the page that is not sepia, so it reads as "you" */
 #map .you {
-  display: block; width: 14px; height: 14px;
-  background: var(--ground-lo); border: 2px solid var(--ink);
-  transform: translate(-50%, -50%) rotate(45deg);
+  display: block; width: 16px; height: 16px; border-radius: 50%;
+  background: #2fae8e; border: 2px solid var(--ink);
+  box-shadow: 0 0 0 4px rgba(47, 174, 142, 0.3), 0 0 14px rgba(47, 174, 142, 0.6);
+  transform: translate(-50%, -50%);
 }
 #map .leaflet-tooltip.pin-tip {
   min-width: 180px; max-width: 260px; padding: 8px 11px; white-space: normal;

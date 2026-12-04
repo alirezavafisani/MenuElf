@@ -246,3 +246,21 @@ def test_search_is_always_cheapest_first(monkeypatch):
         body = TestClient(main.app).post("/search-dishes", json={"query": "burger", "sort": sort}).json()
         assert [d["id"] for d in body["dishes"]] == ["b", "d", "a", "c"]
         assert body["sort"] == "price"
+
+
+# ─── A deploy shows up on the next visit ───
+
+def test_the_page_is_revalidated_and_versioned_assets_are_cached():
+    from fastapi.testclient import TestClient
+    if not os.path.isfile(main.FRONT_INDEX):
+        pytest.skip("no front page in this checkout")
+    c = TestClient(main.app)
+    page = c.get("/")
+    assert page.headers["cache-control"] == "no-cache"
+    assert c.get("/d/some-dish").headers["cache-control"] == "no-cache"
+    assert "immutable" in c.get("/front/silent.css?v=1").headers["cache-control"]
+    assert c.get("/front/silent.css").headers["cache-control"] == "no-cache"
+    assert "immutable" in c.get("/front/fonts/limelight-400.woff2").headers["cache-control"]
+    html = page.text
+    assert "silent.css?v=" in html and "silent.js?v=" in html
+    assert "Opening hours" not in html

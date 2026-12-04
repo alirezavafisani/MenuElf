@@ -1191,18 +1191,35 @@ from fastapi.responses import FileResponse
 FRONT_DIR = os.path.join(BASE_DIR, "front")
 FRONT_INDEX = os.path.join(FRONT_DIR, "index.html")
 
+# The page itself must be checked on every visit, or a browser keeps showing the
+# old page after a deploy. Its css and js links carry a ?v= version and the
+# fonts never change, so those may be cached for a year.
+PAGE_CACHE = {"Cache-Control": "no-cache"}
+LONG_CACHE = "public, max-age=31536000, immutable"
+
+
+@app.middleware("http")
+async def front_cache_headers(request, call_next):
+    response = await call_next(request)
+    path = request.url.path
+    if response.status_code == 200 and path.startswith("/front/"):
+        versioned = path.startswith("/front/fonts/") or "v" in request.query_params
+        response.headers["Cache-Control"] = LONG_CACHE if versioned else "no-cache"
+    return response
+
+
 if os.path.isfile(FRONT_INDEX):
     # Fonts are self hosted, so they are served from here rather than a CDN.
     app.mount("/front", StaticFiles(directory=FRONT_DIR), name="front")
 
     @app.get("/")
     def front_door():
-        return FileResponse(FRONT_INDEX)
+        return FileResponse(FRONT_INDEX, headers=PAGE_CACHE)
 
     @app.get("/d/{dish_id}")
     def shared_dish_page(dish_id: str):
         # Same page. It reads the id out of the path and opens on that dish.
-        return FileResponse(FRONT_INDEX)
+        return FileResponse(FRONT_INDEX, headers=PAGE_CACHE)
 
 WEB_DIR = os.path.join(BASE_DIR, "web_dist")
 if os.path.isdir(WEB_DIR):

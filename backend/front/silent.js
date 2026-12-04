@@ -115,13 +115,13 @@
   const PAGE = 150; // rows put on the page at once; "show more" adds the next lot
   let showing = PAGE;
 
-  function paint(dishes, fresh = true) {
+  function paint(dishes, fresh = true, refit = fresh) {
     board = dishes.map((dish) => ({ dish, row: line(dish) }));
     showing = PAGE;
-    refresh(fresh);
+    refresh(fresh, refit);
   }
 
-  function refresh(fresh) {
+  function refresh(fresh, refit = fresh) {
     const max = filters.priceMax;
     const fits = board.filter(({ dish }) => max === null || (priceOf(dish) !== null && priceOf(dish) <= max));
     if (!fits.length) {
@@ -149,7 +149,7 @@
       + (max !== null ? ", up to $" + max : "")
       + (total > board.length && max === null ? ", the cheapest " + board.length + " of " + total : "");
     if (fresh && !calm) { reel.classList.remove("iris"); void reel.offsetWidth; reel.classList.add("iris"); }
-    drawMap(shown.map((b) => b.dish), shown.map((b) => b.row), fresh);
+    drawMap(shown.map((b) => b.dish), shown.map((b) => b.row), refit);
   }
   reel.addEventListener("animationend", () => reel.classList.remove("iris"));
 
@@ -286,7 +286,7 @@
     if (here) {
       L.marker([here.lat, here.lng], {
         icon: L.divIcon({ html: el("span", "you"), className: "pin-spot", iconSize: null }),
-        interactive: false, keyboard: false, zIndexOffset: -1000,
+        interactive: false, keyboard: false, zIndexOffset: 3000, // above the pins, so it never hides
       }).addTo(pins);
     }
   }
@@ -390,6 +390,7 @@
     // rule true even against an older backend. Dishes without a price go last.
     const dishes = (data.dishes || []).slice().sort((a, b) => (priceOf(a) ?? Infinity) - (priceOf(b) ?? Infinity));
     total = data.total || dishes.length;
+    measure(dishes);
     if (!dishes.length) {
       board = [];
       return say("Nothing on the board matches", " Try fewer words, or drop a filter.");
@@ -545,12 +546,13 @@
     }
   });
 
-  function locate() {
+  // quiet: the ask on arrival. A refusal or a failure then says nothing, so nobody is nagged.
+  function locate(quiet = false) {
     if (!navigator.geolocation) {
-      say("This browser will not share a location", " Distances stay hidden.");
+      if (!quiet) say("This browser will not share a location", " Distances stay hidden.");
       return Promise.resolve(false);
     }
-    nearTab.textContent = "locating";
+    if (!quiet) nearTab.textContent = "locating";
     return new Promise((resolve) => {
       navigator.geolocation.getCurrentPosition(
         (pos) => {
@@ -561,6 +563,7 @@
         },
         (err) => {
           nearTab.textContent = "near me";
+          if (quiet) return resolve(false);
           if (err.code === err.PERMISSION_DENIED) {
             say("Location is blocked for this site", " Allow it in your browser's site settings, then try again. Everything else still works.");
           } else {
@@ -608,7 +611,39 @@
     } catch (_) { return false; }
   }
 
+  // ---------- every visit asks for the location once, straight away ----------
+  // Allowed: the visitor's own dot goes on the map and every row shows its distance. Refused,
+  // blocked, or no answer: the page carries on exactly as without it, with no message.
+  const toRad = (x) => (x * Math.PI) / 180;
+  function distanceKm(d) {
+    const lat = Number(d.lat), lng = Number(d.lng);
+    if (!here || d.lat == null || d.lng == null || !Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+    const a = Math.sin(toRad(lat - here.lat) / 2) ** 2
+      + Math.cos(toRad(here.lat)) * Math.cos(toRad(lat)) * Math.sin(toRad(lng - here.lng) / 2) ** 2;
+    return Math.round(2 * 6371 * Math.asin(Math.sqrt(a)) * 100) / 100;
+  }
+  function measure(dishes) {
+    dishes.forEach((d) => {
+      if (typeof d.distance_km !== "number") {
+        const km = distanceKm(d);
+        if (km !== null) d.distance_km = km;
+      }
+    });
+    return dishes;
+  }
+  async function askOnArrival() {
+    try {
+      if (navigator.permissions) {
+        const state = (await navigator.permissions.query({ name: "geolocation" })).state;
+        if (state === "denied") return; // said no before; never ask again from here
+      }
+    } catch (_) { /* no Permissions API: just ask */ }
+    if (!(await locate(true))) return;
+    if (board.length) paint(measure(board.map((b) => b.dish)), false, true);
+  }
+
   const shared = location.pathname.match(/^\/d\/(.+)$/);
   if (shared) openShared(decodeURIComponent(shared[1])).then((ok) => { if (!ok) search(); });
   else search();
+  askOnArrival();
 })();
