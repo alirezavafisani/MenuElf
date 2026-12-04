@@ -551,6 +551,10 @@ def relevant_indices(query: str, dishes: list, sims) -> list:
 @app.post("/search-dishes")
 def search_dishes(req: SearchRequest, request: Request):
     check_search_rate_limit(request)
+    # A dish search is a few words. The cap keeps a pasted essay from costing
+    # a long embedding call and a slow word match over every dish.
+    if req.query:
+        req.query = req.query[:200]
 
     candidates = []
     candidate_indices = []
