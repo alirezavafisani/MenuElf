@@ -506,7 +506,8 @@
       const res = await fetch("/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ restaurant: chat.slug, message, history: chat.history }),
+        // The last ten question and answer pairs, so a follow-up like "which ones" has context.
+        body: JSON.stringify({ restaurant: chat.slug, message, history: chat.history.slice(-20) }),
       });
       waiting.remove();
       if (res.status === 429) { turn("note", "That is enough questions for now. Try again later."); return; }

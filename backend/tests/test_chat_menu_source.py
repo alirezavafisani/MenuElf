@@ -78,6 +78,6 @@ def test_an_unknown_restaurant_still_reports_empty(monkeypatch):
 
 
 def test_the_prompt_is_capped(monkeypatch):
-    many = [{"restaurant_slug": "big", "name": f"Dish {i}", "price": 1.0} for i in range(400)]
+    many = [{"restaurant_slug": "big", "name": f"Dish {i}", "price": 1.0} for i in range(main.PROMPT_MENU_CAP + 100)]
     _with_index(monkeypatch, many)
     assert len(_menu_for_prompt("big", "Big")) == main.PROMPT_MENU_CAP
