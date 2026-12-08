@@ -154,7 +154,7 @@ def test_chat_history_is_capped(monkeypatch):
     monkeypatch.setattr(main, "load_menu", lambda name: [{"name": "Pho", "price": "12"}])
     monkeypatch.setattr(main.client, "chat", type("Chat", (), {"completions": FakeCompletions()})())
 
-    history = [{"role": "user", "content": f"q{i}"} for i in range(30)]
+    history = [{"role": "user", "content": f"q{i}"} for i in range(20)]
     with TestClient(main.app) as c:
         r = c.post("/chat", json={"restaurant": "x", "message": "is it spicy?", "history": history})
 

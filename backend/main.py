@@ -911,7 +911,7 @@ CHAT_HISTORY_TURNS = 10        # question and answer pairs kept
 class ChatMessage(BaseModel):
     # Only user and assistant turns. A client cannot add a system prompt.
     role: Literal["user", "assistant"]
-    content: str
+    content: str = Field(max_length=CHAT_TURN_MAX_CHARS)
 
 
 
@@ -937,7 +937,8 @@ def _slug_for_restaurant(name_or_slug: str) -> str | None:
 class ChatRequest(BaseModel):
     restaurant: str = Field(max_length=200)
     message: str = Field(min_length=1, max_length=CHAT_MESSAGE_MAX_CHARS, pattern=r"\S")
-    history: List[ChatMessage] = Field(default=[], max_length=200)
+    # The client sends at most the last ten pairs; more is refused, not trimmed.
+    history: List[ChatMessage] = Field(default=[], max_length=2 * CHAT_HISTORY_TURNS)
 
 
 CHAT_RATE_LIMIT = 30  # per IP per hour
@@ -1142,8 +1143,8 @@ def chat_with_menu(req: ChatRequest, request: Request):
     messages = [
         {"role": "system", "content": _build_menu_system_prompt(display_name, menu_json, facts)}
     ]
-    for msg in req.history[-2 * CHAT_HISTORY_TURNS:]:
-        messages.append({"role": msg.role, "content": msg.content[:CHAT_TURN_MAX_CHARS]})
+    for msg in req.history:
+        messages.append({"role": msg.role, "content": msg.content})
     if req.history:
         # Placed next to the question, because a rule above a long menu gets ignored.
         messages.append({"role": "system", "content": _follow_up_reminder(menu_json, req.history)})

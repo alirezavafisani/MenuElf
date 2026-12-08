@@ -81,22 +81,28 @@ def test_a_system_turn_in_the_history_is_refused(kitchen):
     assert ask(c, "hi", bad).status_code == 422
 
 
-def test_history_keeps_the_last_ten_turns(kitchen):
+def test_history_up_to_ten_turns_goes_through(kitchen):
     c, sent = kitchen
     history = []
-    for i in range(30):
+    for i in range(10):
         history += [{"role": "user", "content": f"q{i}"}, {"role": "assistant", "content": f"a{i}"}]
     assert ask(c, "and now?", history).status_code == 200
     carried = sent["messages"][1:-2]  # less the system prompt, reminder and question
-    assert len(carried) == 20
-    assert carried[-1]["content"] == "a29"
+    assert len(carried) == 20 and carried[-1]["content"] == "a9"
 
 
-def test_long_history_turns_are_trimmed(kitchen):
+def test_an_oversized_history_is_refused(kitchen):
+    c, _ = kitchen
+    history = [{"role": "user", "content": "q"}] * (2 * main.CHAT_HISTORY_TURNS + 1)
+    assert ask(c, "and now?", history).status_code == 422
+
+
+def test_an_oversized_turn_is_refused(kitchen):
+    """Refused at validation, before any code scans it for dish names."""
     c, sent = kitchen
-    history = [{"role": "assistant", "content": "x" * 50_000}]
-    assert ask(c, "ok?", history).status_code == 200
-    assert len(sent["messages"][1]["content"]) <= main.CHAT_TURN_MAX_CHARS
+    history = [{"role": "assistant", "content": "x" * (main.CHAT_TURN_MAX_CHARS + 1)}]
+    assert ask(c, "ok?", history).status_code == 422
+    assert not sent
 
 
 def test_an_overlong_question_is_refused(kitchen):
