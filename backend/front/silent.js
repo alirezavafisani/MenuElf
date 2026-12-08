@@ -211,12 +211,14 @@
     const from = prices.length ? money(Math.min(...prices)) : "ask";
     const tag = el("span", "pin", from);
     if (k.dishes.length > 1) tag.append(el("small", "", "+" + (k.dishes.length - 1)));
+    const rating = Number(k.dishes[0].rating);
+    if (rating > 0) tag.append(el("em", "stars", "\u2605 " + rating.toFixed(1)));
     const marker = L.marker([k.lat, k.lng], {
       icon: L.divIcon({ html: tag, className: "pin-spot", iconSize: null }),
       title: k.name, riseOnHover: true, keyboard: true,
     });
     const tip = el("div");
-    tip.append(el("b", "", k.name));
+    tip.append(el("b", "", k.name + (rating > 0 ? "  \u2605 " + rating.toFixed(1) + " on Google" : "")));
     k.dishes.slice(0, 3).forEach((d) => tip.append(tipRow(d.name || "Unnamed dish", money(d.price) || "ask")));
     if (k.dishes.length > 3) tip.append(el("span", "", (k.dishes.length - 3) + " more on the list"));
     marker.bindTooltip(tip, { direction: "auto", offset: [0, -20], className: "pin-tip" });
@@ -226,7 +228,8 @@
       first.querySelector(".title").focus({ preventScroll: true });
     };
     return wire(marker, tag, [k], k.name + ", " + k.dishes.length
-      + (k.dishes.length === 1 ? " dish" : " dishes") + ", from " + from, toRow);
+      + (k.dishes.length === 1 ? " dish" : " dishes") + ", from " + from
+      + (rating > 0 ? ", rated " + rating.toFixed(1) + " on Google" : ""), toRow);
   }
 
   function groupPin(L, members) {

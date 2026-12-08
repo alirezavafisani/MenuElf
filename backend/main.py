@@ -419,6 +419,10 @@ def _restaurant_context(slug: Optional[str]) -> dict:
         "lat": place.get("lat"),
         "lng": place.get("lng"),
     }
+    # Same rule as /restaurants: Google gives unrated places a 5, so only
+    # trust a rating backed by at least 3 reviews.
+    if (place.get("user_ratings_total") or 0) >= 3 and place.get("rating"):
+        ctx["rating"] = place["rating"]
     if place.get("lat") is not None and place.get("lng") is not None:
         # Directions belong to Google Maps. Link out rather than rebuild a map.
         ctx["directions_url"] = (

@@ -300,6 +300,12 @@ main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
   transform: rotate(45deg);
 }
 #map .pin small { font: 12px/1 var(--text); }
+#map .pin .stars {
+  position: absolute; top: -11px; right: -12px; padding: 2px 5px 1px; border-radius: 9px;
+  background: var(--ground-lo); color: var(--ink); border: 1px solid var(--ink);
+  font: italic 11px/1 var(--text); letter-spacing: 0.02em; transform: rotate(6deg);
+}
+#map .pin[data-lit] .stars { background: var(--ink); color: var(--ground-lo); }
 #map .pin[data-lit] { background: var(--ground-lo); color: var(--ink); border-color: var(--ink); }
 #map .pin[data-lit]::after { border-color: var(--ink); }
 #map .pin-spot:focus-visible .pin { outline: 2px solid var(--ink); outline-offset: 3px; }
