@@ -159,8 +159,8 @@ def test_chat_history_is_capped(monkeypatch):
         r = c.post("/chat", json={"restaurant": "x", "message": "is it spicy?", "history": history})
 
     assert r.status_code == 200
-    # one system prompt, at most ten question and answer pairs, one new question
-    assert len(sent["messages"]) <= 22
+    # system prompt, at most ten question and answer pairs, a reminder, the question
+    assert len(sent["messages"]) <= 23
 
 
 def test_menu_endpoint_returns_one_restaurants_dishes(monkeypatch):

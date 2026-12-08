@@ -70,7 +70,8 @@ def test_history_goes_to_the_model_as_real_turns_in_order(kitchen):
     assert ask(c, "which ones were 16?", FIRST_TURN).status_code == 200
     msgs = sent["messages"]
     assert msgs[0]["role"] == "system"
-    assert msgs[1:] == FIRST_TURN + [{"role": "user", "content": "which ones were 16?"}]
+    assert msgs[1:3] == FIRST_TURN
+    assert msgs[-1] == {"role": "user", "content": "which ones were 16?"}
 
 
 def test_a_system_turn_in_the_history_is_refused(kitchen):
@@ -86,7 +87,7 @@ def test_history_keeps_the_last_ten_turns(kitchen):
     for i in range(30):
         history += [{"role": "user", "content": f"q{i}"}, {"role": "assistant", "content": f"a{i}"}]
     assert ask(c, "and now?", history).status_code == 200
-    carried = sent["messages"][1:-1]
+    carried = sent["messages"][1:-2]  # less the system prompt, reminder and question
     assert len(carried) == 20
     assert carried[-1]["content"] == "a29"
 
@@ -150,3 +151,23 @@ def test_a_big_menu_goes_in_whole(monkeypatch):
     many = [{"restaurant_slug": "big", "name": f"Dish {i}", "price": 1.0} for i in range(600)]
     monkeypatch.setattr(main, "MENU_INDEX", many)
     assert len(main._menu_for_prompt("big", "Big")) == 600
+
+
+def test_a_follow_up_gets_a_reminder_right_before_it(kitchen):
+    """Live, the rule sat above a long menu and gpt-4o-mini ignored it, listing
+    every $16 dish again. The reminder goes next to the question it governs."""
+    c, sent = kitchen
+    ask(c, "which ones were 16?", FIRST_TURN)
+    reminder = sent["messages"][-2]
+    assert reminder["role"] == "system"
+    assert "named earlier" in reminder["content"]
+
+
+def test_a_first_question_needs_no_reminder(kitchen):
+    c, sent = kitchen
+    ask(c, "what is worth ordering?")
+    assert [m["role"] for m in sent["messages"]] == ["system", "user"]
+
+
+def test_the_wok_typo_is_cleaned_from_descriptions():
+    assert main._clean_description("Walk toasted fried noodles", "Veg Hakka Noodles") == "Wok tossed fried noodles"
