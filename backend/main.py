@@ -1126,7 +1126,7 @@ def chat_with_menu(req: ChatRequest, request: Request):
 
     try:
         response = client.chat.completions.create(
-            model="gpt-4o-mini", messages=messages, temperature=0.2, max_tokens=300
+            model="gpt-4.1-mini", messages=messages, temperature=0.2, max_tokens=300
         )
         reply = response.choices[0].message.content
     except Exception as e:
