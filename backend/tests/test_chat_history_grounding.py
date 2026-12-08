@@ -160,7 +160,7 @@ def test_a_follow_up_gets_a_reminder_right_before_it(kitchen):
     ask(c, "which ones were 16?", FIRST_TURN)
     reminder = sent["messages"][-2]
     assert reminder["role"] == "system"
-    assert "named earlier" in reminder["content"]
+    assert "last answer" in reminder["content"]
 
 
 def test_a_first_question_needs_no_reminder(kitchen):
@@ -171,3 +171,18 @@ def test_a_first_question_needs_no_reminder(kitchen):
 
 def test_the_wok_typo_is_cleaned_from_descriptions():
     assert main._clean_description("Walk toasted fried noodles", "Veg Hakka Noodles") == "Wok tossed fried noodles"
+
+
+def test_the_reminder_names_the_dishes_from_the_last_answer(kitchen):
+    """Live with only a rule, the model still answered "which ones were 16?" from
+    the whole menu. Code finds what "ones" refers to and hands it over."""
+    c, sent = kitchen
+    ask(c, "which ones were 16?", FIRST_TURN)
+    reminder = sent["messages"][-2]["content"]
+    assert "Chicken Tikka ($16.00)" in reminder and "Garlic Prawn ($17.00)" in reminder
+    assert "Veg Hakka Noodles" not in reminder
+
+
+def test_a_name_inside_a_longer_name_is_not_counted_twice():
+    menu = [{"name": "Chicken Tikka", "price": 16}, {"name": "Chicken Tikka Masala", "price": 18}]
+    assert [d["name"] for d in main._dishes_named(menu, "Try the Chicken Tikka Masala.")] == ["Chicken Tikka Masala"]

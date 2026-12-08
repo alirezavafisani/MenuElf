@@ -1083,12 +1083,37 @@ def _build_menu_system_prompt(display_name: str, menu_json, facts: str = "") -> 
     )
 
 
-FOLLOW_UP_REMINDER = (
-    "If the next question points back (which ones, those, them, it, that one), answer only "
-    "about the dishes named earlier in this conversation, and say which of them fit or that "
-    "none do. Do not list other dishes from the menu unless asked about the whole menu. "
-    "Keep it to one or two sentences."
-)
+def _dishes_named(menu, text: str) -> list:
+    """Menu dishes mentioned in a piece of text, longest names first, so
+    Chicken Tikka Masala is not also counted as Chicken Tikka."""
+    if not isinstance(menu, list):
+        return []
+    text, found = text.lower(), []
+    for d in sorted(menu, key=lambda d: -len(d.get("name") or "")):
+        name = (d.get("name") or "").lower()
+        if len(name) > 2 and name in text:
+            found.append(d)
+            text = text.replace(name, " ")
+    return found
+
+
+def _follow_up_reminder(menu, history) -> str:
+    """Says what "which ones" or "those" refers to. A rule alone was not enough:
+    live, the model kept answering a follow-up from the whole menu."""
+    last = next((m.content for m in reversed(history) if m.role == "assistant"), "")
+    named = _dishes_named(menu, last)
+    if not named:
+        return ("If the next question points back to something said earlier, answer from "
+                "this conversation. Keep it to one or two sentences.")
+    listed = ", ".join(
+        f"{d['name']} (${p:.2f})" if (p := _parse_price(d.get("price"))) else d["name"] for d in named
+    )
+    return (
+        f"Dishes named in your last answer: {listed}. If the next question points back "
+        "(which ones, those, them, it, that one), answer only about these dishes: say which "
+        "of them fit, or say plainly that none of them do. Do not bring in other dishes "
+        "unless asked about the whole menu. One or two sentences."
+    )
 
 
 @app.post("/chat")
@@ -1121,7 +1146,7 @@ def chat_with_menu(req: ChatRequest, request: Request):
         messages.append({"role": msg.role, "content": msg.content[:CHAT_TURN_MAX_CHARS]})
     if req.history:
         # Placed next to the question, because a rule above a long menu gets ignored.
-        messages.append({"role": "system", "content": FOLLOW_UP_REMINDER})
+        messages.append({"role": "system", "content": _follow_up_reminder(menu_json, req.history)})
     messages.append({"role": "user", "content": req.message})
 
     try:
