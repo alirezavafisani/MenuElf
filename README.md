@@ -31,12 +31,12 @@ flowchart LR
     D --> R[Matches, cheapest first]
     R -->|deep link| G[Google Maps]
     U2[Menu chat] --> D2[FastAPI /chat]
-    D2 -->|that menu plus counted price facts| M[GPT 4o mini]
+    D2 -->|that menu plus counted price facts| M[GPT 4.1 mini]
 ```
 
 **Search uses two nets.** A dish matches when every word of the query appears in its name or menu section, so "cheeseburger" finds burgers and "Phở" finds pho. It also matches when its vector sits close to the query's vector. Each dish is turned into 3,072 numbers with OpenAI's `text-embedding-3-large`, and the search compares them with cosine similarity in NumPy, in memory, with no vector database. Add ons and drinks stay out of food searches unless you ask for them. If the embedding call fails, the word match still works on its own.
 
-**The chat gets the menu, and the math done for it.** Each chat sends GPT 4o mini that one restaurant's menu, up to 250 dishes, from the same index the search reads. Early on the model said $9.50 was the cheapest item and then said $2.95 for a drink two turns later. Cheapest and most expensive are not a language problem, so the code now counts them and the prompt tells the model to read those lines instead of working them out. If a restaurant has no menu loaded, the chat says so rather than guessing.
+**The chat gets the menu, and the math done for it.** Each chat sends GPT 4.1 mini that one restaurant's whole menu, from the same index the search reads. Early on the model said $9.50 was the cheapest item and then said $2.95 for a drink two turns later. Cheapest and most expensive are not a language problem, so the code now counts them and the prompt tells the model to read those lines instead of working them out. If a restaurant has no menu loaded, the chat says so rather than guessing.
 
 **Where the data comes from.** Menus come from the restaurants' own websites. Earlier batches were scraped with BeautifulSoup and GPT 4o mini pulled dishes out of the messy page text. Later batches copied prices exactly as printed, with prices spot checked against the saved menu text. Delivery apps were left out because their terms forbid copying. The data ships in the repo encrypted and is decrypted at build time.
 
@@ -50,7 +50,7 @@ flowchart LR
 |---|---|
 | Back end | Python 3.12, FastAPI |
 | Search | OpenAI `text-embedding-3-large`, NumPy cosine similarity, a word match |
-| Chat | GPT 4o mini |
+| Chat | GPT 4.1 mini |
 | Front end | Plain HTML and JavaScript served by FastAPI. An older React and TypeScript version still lives in `web/` |
 | Hosting | Railway, multi stage Docker build |
 
@@ -76,7 +76,7 @@ See `backend/.env.example` for the other settings.
 
 ## Testing and results
 
-- 55 offline tests pass on a clean clone (checked 8 December 2026). They cover the dish search rules, the drink and add on filter, the counted menu facts and where the chat reads its menu from. The model is never called.
+- 73 offline tests pass on a clean clone (checked 23 December 2026). They cover the dish search rules, the drink and add on filter, the counted menu facts, where the chat reads its menu from and how it passes earlier messages to the model. The model is never called.
 - `tests/test_integration_real.py` and `scripts/scenario_tests.py` run real searches and chats against the live site.
 - What is missing is a scored search benchmark. There is no labelled set of queries with the right answers yet, so I cannot give a precision number, and I will not make one up.
 
@@ -86,7 +86,7 @@ For a while the chat told people it could not see the menu, on a restaurant with
 
 ## How I built it
 
-I built MenuElf by directing Claude Code. I decided what the product is and is not, wrote the specs, kept each change small, made the tests the referee, and read the changes before they went live. I did not type most of the code by hand, and I own every decision in it.
+I built MenuElf by directing Claude Code, which wrote the code. I decided what the product is and is not, and I checked the results on the live site.
 
 ## What I learned
 
